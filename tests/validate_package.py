@@ -37,19 +37,43 @@ def split_fences(text):
     return ''.join(prose), scripts
 
 
+def read_catalog(path, counts, problems):
+    """Check record types before comparing IDs or looking up tutorial files."""
+    try:
+        catalog = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        problems.append(f'catalog.json: {exc}')
+        return []
+    counts['json_files'] += 1
+    if not isinstance(catalog, list):
+        problems.append('catalog.json: expected a list of tutorials')
+        return []
+
+    entries = []
+    for row, item in enumerate(catalog, 1):
+        # True and 1.0 both compare equal to 1 in a set of Python values.
+        if (not isinstance(item, dict) or type(item.get('id')) is not int
+                or not isinstance(item.get('path'), str) or not item['path'].strip()):
+            problems.append(f'catalog.json: row {row} needs an integer id and a nonempty path')
+            continue
+        entries.append(item)
+    if len(catalog) != 48 or {item['id'] for item in entries} != set(range(1, 49)):
+        problems.append('catalog must contain IDs 1..48 exactly')
+    return entries
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path);args=p.parse_args()
     problems=[];counts={'tutorials':0,'markdown_files':0,'local_links':0,'bash_blocks':0,'python_files':0,'json_files':0,'node_files':0,'yaml_files':0}
-    cat=json.loads((ROOT/'catalog.json').read_text())
-    if len(cat)!=48 or {i['id'] for i in cat}!=set(range(1,49)):problems.append('catalog must contain IDs 1..48 exactly')
-    for item in cat:
+    catalog = ROOT / 'catalog.json'
+    for item in read_catalog(catalog, counts, problems):
         f=ROOT/item['path']
         if not f.is_file():problems.append('missing tutorial: '+item['path']);continue
         text=f.read_text();counts['tutorials']+=1
         if len(text)<1000:problems.append('tutorial too short for a full article: '+item['path'])
         if '##' not in text or '验收' not in text and '检查' not in text:problems.append('missing practical checks: '+item['path'])
     for f in sorted(ROOT.rglob('*')):
-        if not f.is_file() or '__pycache__' in f.parts:continue
+        if f == catalog or not f.is_file() or '__pycache__' in f.parts:continue
         rel=f.relative_to(ROOT).as_posix()
         try:
             if f.suffix=='.py':ast.parse(f.read_text(),filename=rel);counts['python_files']+=1
