@@ -12,6 +12,42 @@ import urllib.parse
 ROOT=Path(__file__).resolve().parents[1]
 
 
+# Outline only: this checker handles inline link/image destinations, not
+# Markdown reference definitions or block structure.
+LINK_START = re.compile(r'!?\[[^\]\n]*\]\([ \t]*')
+ANGLE_TARGET = re.compile(r'<((?:\\[^\n]|[^<>\\\n])*)>')
+LINK_END = re.compile(r"""(?:[ \t]+(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\)))?[ \t]*\)""")
+
+
+def link_targets(text):
+    for match in LINK_START.finditer(text):
+        start = end = match.end()
+        if text.startswith('<', start):
+            angled = ANGLE_TARGET.match(text, start)
+            if not angled:
+                continue
+            target, end = angled[1], angled.end()
+        else:
+            depth = 0
+            while end < len(text):
+                char = text[end]
+                if char.isspace() or (char == ')' and not depth):
+                    break
+                if char == '\\' and end + 1 < len(text) and text[end + 1] in r'\()':
+                    end += 2
+                    continue
+                if char == '(':
+                    depth += 1
+                elif char == ')':
+                    depth -= 1
+                end += 1
+            if depth:
+                continue
+            target = text[start:end]
+        if target and LINK_END.match(text, end):
+            yield re.sub(r'\\([\\()<>])', r'\1', target)
+
+
 def split_fences(text):
     """Collect top-level shell examples and linkable prose in a single pass."""
     prose, scripts = [], []
@@ -70,8 +106,7 @@ def main():
                 counts['bash_blocks']+=1
                 proc=subprocess.run(['bash','-n'],input=script,capture_output=True,text=True)
                 if proc.returncode:problems.append(f'{rel} shell block {index}: {proc.stderr}')
-            for match in re.finditer(r'!?\[[^\]]*\]\(([^)]+)\)',stripped):
-                target=match.group(1).split(' "',1)[0].strip('<>')
+            for target in link_targets(stripped):
                 if target.startswith(('https://','http://','mailto:','#','data:')):continue
                 path=urllib.parse.unquote(target.split('#',1)[0].split('?',1)[0])
                 if not path:continue

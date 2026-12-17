@@ -63,3 +63,22 @@ class AuthorFenceTests(unittest.TestCase):
         report = self.check("~~~sh\nif then")
         self.assertEqual(report["counts"]["bash_blocks"], 1)
         self.assertFalse(report["passed"])
+
+
+    def test_local_link_destinations_with_parentheses_and_titles(self):
+        for name in ("chapter (overview).md", "figure(1).png", "image.png"):
+            (self.root / name).touch()
+        report = self.check(
+            '[chapter](<chapter (overview).md> "Overview")\n'
+            "[figure](figure(1).png 'Explanation')\n"
+            '![image](image.png (Caption))\n'
+            '[real](1.md#check)\n'
+            '[external](https://example.com/page)\n'
+        )
+        self.assertTrue(report["passed"], report["problems"])
+        self.assertEqual(report["counts"]["local_links"], 4)
+
+    def test_missing_parenthesized_destination_reports_whole_path(self):
+        report = self.check('[missing](chapter(draft).md)\n')
+        self.assertEqual(report["counts"]["local_links"], 1)
+        self.assertEqual(report["problems"], ["example.md: missing link chapter(draft).md"])
