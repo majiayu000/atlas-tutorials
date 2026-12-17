@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import random
 import shutil
+import stat
 import sys
 
 
@@ -16,7 +17,14 @@ def main():
     try:
         if len(a.inputs)<2:raise ValueError('need at least two candidates')
         files=[f.resolve(strict=True) for f in a.inputs]
-        if any(not f.is_file() for f in files) or len(files)!=len(set(files)):raise ValueError('inputs must be distinct regular files')
+        seen = set()
+        for path in files:
+            info = path.stat()
+            # Hard links share a file; independent samples may have identical bytes.
+            identity = (info.st_dev, info.st_ino) if info.st_ino else path
+            if not stat.S_ISREG(info.st_mode) or identity in seen:
+                raise ValueError('inputs must be distinct regular files')
+            seen.add(identity)
         order=list(files);random.Random(a.seed).shuffle(order)
         a.out.mkdir(parents=True,exist_ok=False);public=a.out/'review';public.mkdir()
         mapping=[]
