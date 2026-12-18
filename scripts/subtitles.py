@@ -65,9 +65,20 @@ def merge_chunks(chunks,base):
     for c in chunks:
         offset=c.get('offset_seconds');name=c.get('segments_file')
         if isinstance(offset,bool) or not isinstance(offset,(int,float)) or not math.isfinite(offset) or offset<0:raise ValueError('invalid offset')
+        # audio_chunks.py records an absolute end, but ASR cues are local.
+        # A recording-wide duration cannot catch the wrong chunk's times.
+        limit = c.get('end_seconds')
+        if 'end_seconds' in c and (
+            isinstance(limit, bool) or not isinstance(limit, (int, float))
+            or not math.isfinite(limit) or limit <= offset
+        ):
+            raise ValueError(f'invalid end_seconds for {name}')
         p=(base/name).resolve();p.relative_to(base.resolve())
         for s in validate(json.loads(p.read_text(encoding='utf-8')),allow_overlap=True):
-            out.append({'start':s['start']+offset,'end':s['end']+offset,'text':s['text']})
+            end = s['end'] + offset
+            if limit is not None and round(end * 1000) > round(limit * 1000):
+                raise ValueError(f'cue in {name} exceeds chunk end_seconds')
+            out.append({'start':s['start']+offset,'end':end,'text':s['text']})
     return sorted(out,key=lambda s:(s['start'],s['end']))
 
 
