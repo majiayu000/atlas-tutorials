@@ -34,6 +34,14 @@ def extract_id(receipt: Any) -> str:
     return values[0]
 
 
+def unique_fields(pairs):
+    """Match the job recorder: never let a later JSON field hide an earlier one."""
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("回执含重复的 JSON 字段；请核对实际 CLI 输出。")
+    return fields
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("receipt", type=Path, help="CLI 保存的 JSON 回执")
@@ -42,7 +50,7 @@ def main() -> int:
         raw = args.receipt.read_text(encoding="utf-8")
         if not raw.strip():
             raise ValueError("回执为空；这不证明生成未被受理。")
-        prediction_id = extract_id(json.loads(raw))
+        prediction_id = extract_id(json.loads(raw, object_pairs_hook=unique_fields))
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
         print(f"读取失败：{exc}", file=sys.stderr)
         print("保留回执并核对原请求，不要因此自动重新生成。", file=sys.stderr)

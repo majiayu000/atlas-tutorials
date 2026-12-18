@@ -13,6 +13,18 @@ files=[ROOT/'README.md',*[ROOT/i['path'] for i in CAT],ROOT/'CATALOG.md',ROOT/'c
 ids={f.resolve():('home' if f.name=='README.md' and f.parent==ROOT else 'doc-'+f.relative_to(ROOT).as_posix().replace('/','--').replace('.','-')) for f in files}
 guides={(ROOT/item['path']).resolve(): (item['slug']+'.html', item['title']) for item in CAT}
 
+# Check the same identities used below before replacing any generated files.
+if len(guides) != len(CAT):
+ raise SystemExit('catalog: multiple lessons resolve to the same source')
+guide_dir=ROOT/'guides'
+# The offline reader must also unpack on case-insensitive filesystems.
+outputs={(guide_dir/'index.html').resolve().as_posix().casefold()}
+for filename,_ in guides.values():
+ target=(guide_dir/filename).resolve().as_posix().casefold()
+ if target in outputs:
+  raise SystemExit(f'catalog: duplicate or reserved guide output: {filename}')
+ outputs.add(target)
+
 def render(f, standalone=False):
  tokens=MD.parse(f.read_text())
  for token in tokens:
@@ -67,7 +79,6 @@ document.querySelector('.mobile-toggle').addEventListener('click',()=>document.b
 '''
 page='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Atlas 教程全集</title><meta name="theme-color" content="#112d26"><meta name="description" content="48 篇 Atlas 多模态 Agent 中文教程，覆盖 CLI / Skill / MCP / API 接入、图片、视频、声音、后处理、自动化与排错。"><link rel="canonical" href="https://majiayu000.github.io/atlas-tutorials/"><meta property="og:type" content="website"><meta property="og:title" content="Atlas 多模态 Agent 教程全集"><meta property="og:description" content="48 篇 Atlas 多模态 Agent 中文教程，覆盖 CLI / Skill / MCP / API 接入、图片、视频、声音、后处理、自动化与排错。"><meta property="og:url" content="https://majiayu000.github.io/atlas-tutorials/"><meta property="og:image" content="https://majiayu000.github.io/atlas-tutorials/social-card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Atlas 多模态 Agent 教程全集 · 公开页面预览"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Atlas 多模态 Agent 教程全集"><meta name="twitter:description" content="48 篇 Atlas 多模态 Agent 中文教程，覆盖 CLI / Skill / MCP / API 接入、图片、视频、声音、后处理、自动化与排错。"><meta name="twitter:image" content="https://majiayu000.github.io/atlas-tutorials/social-card.png"><style>'+css+'</style></head><body><button class="mobile-toggle">目录</button><aside><div class="brand"><strong>ATLAS</strong><small>多模态 Agent · 教程全集</small></div><div class="search-box"><input id="search" aria-label="搜索教程全文" placeholder="搜索场景、命令、排错…"></div><div id="count">48 篇完整教程 · 支持全文检索</div><nav>'+''.join(nav)+'</nav></aside><main><header><span>从接入到成片，从脚本到生态</span><span class="badge">离线可读 · 2026.09.20</span></header>'+''.join(articles)+'<div class="page-nav"><a id="prev" hidden></a><a id="next" hidden></a></div><footer>文稿与离线验证已完成；真实账户、付费模型与宿主联调需另行确认。无外部字体、无追踪脚本。</footer></main><script>'+js+'</script></body></html>'
 (ROOT/'index.html').write_text(page,encoding='utf-8')
-guide_dir=ROOT/'guides'
 guide_dir.mkdir(exist_ok=True)
 base='https://majiayu000.github.io/atlas-tutorials/'
 guide_list=list(guides.items())
