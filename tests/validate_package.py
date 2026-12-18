@@ -11,6 +11,32 @@ import tempfile
 import urllib.parse
 ROOT=Path(__file__).resolve().parents[1]
 
+
+def split_fences(text):
+    """Collect top-level shell examples and linkable prose in a single pass."""
+    prose, scripts = [], []
+    lines = iter(text.splitlines(keepends=True))
+    for line in lines:
+        opener = re.match(r'^( {0,3})(`{3,}|~{3,})(.*)', line)
+        if not opener or (opener[2][0] == '`' and '`' in opener[3]):
+            prose.append(line)
+            continue
+
+        indent, marker, info = opener.groups()
+        # A shorter or different fence can occur in a Markdown example.
+        closing = re.compile(r'^ {0,3}' + marker[0] + r'{%d,}[ \t]*$' % len(marker))
+        body = []
+        for part in lines:
+            if closing.match(part):
+                break
+            body.append(re.sub(r'^ {0,%d}' % len(indent), '', part))
+        words = info.split(maxsplit=1)
+        if words and words[0].lower() in ('bash', 'sh'):
+            scripts.append(''.join(body))
+        prose.append('\n')
+    return ''.join(prose), scripts
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path);args=p.parse_args()
     problems=[];counts={'tutorials':0,'markdown_files':0,'local_links':0,'bash_blocks':0,'python_files':0,'json_files':0,'node_files':0,'yaml_files':0}
@@ -38,12 +64,12 @@ def main():
                     yaml.load(f.read_text(),Loader=yaml.BaseLoader);counts['yaml_files']+=1
                 except ImportError:problems.append('PyYAML absent; YAML parse not performed')
             if f.suffix!='.md':continue
-            text=f.read_text();counts['markdown_files']+=1
-            for index,match in enumerate(re.finditer(r'^```(?:bash|sh)\s*\n(.*?)^```\s*$',text,re.S|re.M),1):
+            stripped, scripts = split_fences(f.read_text())
+            counts['markdown_files']+=1
+            for index,script in enumerate(scripts,1):
                 counts['bash_blocks']+=1
-                proc=subprocess.run(['bash','-n'],input=match.group(1),capture_output=True,text=True)
+                proc=subprocess.run(['bash','-n'],input=script,capture_output=True,text=True)
                 if proc.returncode:problems.append(f'{rel} shell block {index}: {proc.stderr}')
-            stripped=re.sub(r'^```[^\n]*\n.*?^```\s*$','',text,flags=re.S|re.M)
             for match in re.finditer(r'!?\[[^\]]*\]\(([^)]+)\)',stripped):
                 target=match.group(1).split(' "',1)[0].strip('<>')
                 if target.startswith(('https://','http://','mailto:','#','data:')):continue
