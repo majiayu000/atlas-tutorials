@@ -21,8 +21,12 @@ def main():
         if not root.is_dir():raise ValueError('root must be a directory')
         records=[]
         for f in sorted(root.rglob('*')):
-            if f.resolve()==output:continue
-            if f.is_symlink():raise ValueError('refuse symlinks in delivery directory')
+            # rglob does not traverse symlink directories. Only symlinks
+            # need resolution to preserve the existing output exclusion.
+            if f.is_symlink():
+                if f.resolve()==output:continue
+                raise ValueError('refuse symlinks in delivery directory')
+            if f==output:continue
             if f.is_file():records.append({'path':f.relative_to(root).as_posix(),'bytes':f.stat().st_size,'sha256':sha256(f)})
         if not records:raise ValueError('empty delivery directory')
         output.parent.mkdir(parents=True,exist_ok=True)
