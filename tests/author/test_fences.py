@@ -82,3 +82,12 @@ class AuthorFenceTests(unittest.TestCase):
         report = self.check('[missing](chapter(draft).md)\n')
         self.assertEqual(report["counts"]["local_links"], 1)
         self.assertEqual(report["problems"], ["example.md: missing link chapter(draft).md"])
+
+    def test_missing_destination_with_wrapped_label_is_reported(self):
+        report = self.check("[wrapped\nlabel](missing.md)\n")
+        self.assertEqual(report["counts"]["local_links"], 1)
+        self.assertEqual(report["problems"], ["example.md: missing link missing.md"])
+
+    def test_label_does_not_span_blank_line(self):
+        report = self.check("[not a label\n\nstill text](missing.md)\n")
+        self.assertEqual(report["counts"]["local_links"], 0)

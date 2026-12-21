@@ -14,7 +14,8 @@ ROOT=Path(__file__).resolve().parents[1]
 
 # Outline only: this checker handles inline link/image destinations, not
 # Markdown reference definitions or block structure.
-LINK_START = re.compile(r'!?\[[^\]\n]*\]\([ \t]*')
+# A label may wrap onto following lines, but a blank line ends the paragraph.
+LINK_START = re.compile(r'!?\[(?:[^\]\n]|\n(?![ \t]*\n))*\]\([ \t]*')
 ANGLE_TARGET = re.compile(r'<((?:\\[^\n]|[^<>\\\n])*)>')
 LINK_END = re.compile(r"""(?:[ \t]+(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\)))?[ \t]*\)""")
 
