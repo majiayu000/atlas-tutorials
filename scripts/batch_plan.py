@@ -23,10 +23,12 @@ def build_rows(csv_path: Path, model: str, reference_field: str | None, max_jobs
                 # DictReader uses a None key for surplus cells and None values for missing ones.
                 if None in row or None in row.values():
                     raise ValueError(f'CSV row ending at line {reader.line_num} has the wrong column count')
+                if len(rows) >= max_jobs:
+                    raise ValueError('empty table or row count exceeds max-jobs')
                 rows.append(row)
         except csv.Error as exc:
             raise ValueError(f'invalid CSV: {exc}') from exc
-    if not rows or len(rows) > max_jobs: raise ValueError('empty table or row count exceeds max-jobs')
+    if not rows: raise ValueError('empty table or row count exceeds max-jobs')
     result, seen = [], set()
     for row in rows:
         sku = row.get('sku', '')
