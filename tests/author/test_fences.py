@@ -91,3 +91,15 @@ class AuthorFenceTests(unittest.TestCase):
     def test_label_does_not_span_blank_line(self):
         report = self.check("[not a label\n\nstill text](missing.md)\n")
         self.assertEqual(report["counts"]["local_links"], 0)
+
+    def test_unusual_destinations_are_checked_instead_of_skipped(self):
+        for link, target in (
+            ("[spaces](missing file.md)", "missing file.md"),
+            ('[title on next line](missing.md\n"Title")', "missing.md"),
+            ("[open](missing(draft.md)", "missing(draft.md"),
+            ("[angle](<missing.md)", "missing.md"),
+        ):
+            with self.subTest(link=link):
+                report = self.check(link + "\n")
+                self.assertEqual(report["counts"]["local_links"], 1)
+                self.assertEqual(report["problems"], [f"example.md: missing link {target}"])

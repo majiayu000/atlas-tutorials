@@ -20,12 +20,26 @@ ANGLE_TARGET = re.compile(r'<((?:\\[^\n]|[^<>\\\n])*)>')
 LINK_END = re.compile(r"""(?:[ \t]+(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\)))?[ \t]*\)""")
 
 
+# Not a destination this checker understands, e.g. unescaped spaces. Such text
+# still looks like a link, so its path is checked rather than skipped.
+LOOSE_TARGET = re.compile(r'([^)]+)\)')
+
+
+def loose_target(text, start):
+    match = LOOSE_TARGET.match(text, start)
+    if match:
+        target = re.split(r'\s+["\'(]', match[1], maxsplit=1)[0].strip().strip('<>')
+        if target:
+            yield target
+
+
 def link_targets(text):
     for match in LINK_START.finditer(text):
         start = end = match.end()
         if text.startswith('<', start):
             angled = ANGLE_TARGET.match(text, start)
             if not angled:
+                yield from loose_target(text, start)
                 continue
             target, end = angled[1], angled.end()
         else:
@@ -43,10 +57,13 @@ def link_targets(text):
                     depth -= 1
                 end += 1
             if depth:
+                yield from loose_target(text, start)
                 continue
             target = text[start:end]
         if target and LINK_END.match(text, end):
             yield re.sub(r'\\([\\()<>])', r'\1', target)
+        elif target:
+            yield from loose_target(text, start)
 
 
 def split_fences(text):
