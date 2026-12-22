@@ -62,9 +62,11 @@ def parse_srt(text):
 def merge_chunks(chunks,base):
     if not isinstance(chunks,list) or not chunks:raise ValueError('manifest must be a nonempty list')
     out=[]
-    for c in chunks:
+    for index,c in enumerate(chunks,1):
+        if not isinstance(c,dict):raise ValueError(f'chunk {index} must be an object')
         offset=c.get('offset_seconds');name=c.get('segments_file')
-        if isinstance(offset,bool) or not isinstance(offset,(int,float)) or not math.isfinite(offset) or offset<0:raise ValueError('invalid offset')
+        if not isinstance(name,str) or not name.strip():raise ValueError(f'chunk {index} needs a segments_file')
+        if isinstance(offset,bool) or not isinstance(offset,(int,float)) or not math.isfinite(offset) or offset<0:raise ValueError(f'invalid offset in chunk {index}')
         # audio_chunks.py records an absolute end, but ASR cues are local.
         # A recording-wide duration cannot catch the wrong chunk's times.
         limit = c.get('end_seconds')
