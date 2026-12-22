@@ -38,6 +38,7 @@ def summarize(info: dict) -> dict:
                        'sample_aspect_ratio': s.get('sample_aspect_ratio'),
                        'pixel_format': s.get('pix_fmt'), 'color_space': s.get('color_space'),
                        'color_transfer': s.get('color_transfer'),
+                       **({'attached_pic': True} if s.get('disposition', {}).get('attached_pic') else {}),
                        'rotation': [d.get('rotation') for d in s.get('side_data_list', []) if 'rotation' in d]}
                       for s in video],
             'audio': [{'codec': s.get('codec_name'), 'sample_rate': s.get('sample_rate'),
@@ -47,9 +48,12 @@ def summarize(info: dict) -> dict:
 def audit(path: Path, decode=False, width=None, height=None, duration=None, tolerance=.15, require_audio=False, decode_timeout=180):
     metadata = summarize(probe(path))
     checks = {}; issues = []
+    # ffprobe exposes album artwork as a video stream. Keep it in the
+    # report, but never use its dimensions to approve a video delivery.
+    video = next((s for s in metadata['video'] if not s.get('attached_pic')), None)
     for key, expected in [('width', width), ('height', height)]:
         if expected is not None:
-            actual = metadata['video'][0].get(key) if metadata['video'] else None
+            actual = video.get(key) if video is not None else None
             checks[key] = actual == expected
             if not checks[key]: issues.append(f'{key}: expected {expected}, got {actual}')
     if duration is not None:

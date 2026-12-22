@@ -11,7 +11,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "subtitles.py"
 
 
 class ChunkBoundsTests(unittest.TestCase):
-    def merge(self, chunk, start=0, end=2, *args):
+    def merge(self, chunk, start=0, end=2, *args, raw=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source, dest = root / "chunks.json", root / "merged.srt"
@@ -19,7 +19,7 @@ class ChunkBoundsTests(unittest.TestCase):
                 {"start": start, "end": end, "text": "example"}
             ]), encoding="utf-8")
             source.write_text(json.dumps([
-                {"offset_seconds": 10.25, "segments_file": "cues.json", **chunk}
+                chunk if raw else {"offset_seconds": 10.25, "segments_file": "cues.json", **chunk}
             ]), encoding="utf-8")
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "merge", "--input", str(source),
@@ -54,4 +54,13 @@ class ChunkBoundsTests(unittest.TestCase):
                 result, output = self.merge({"end_seconds": bound})
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("end_seconds", result.stderr)
+                self.assertIsNone(output)
+
+    def test_malformed_chunk_entries_report_manifest_index(self):
+        for chunk in (None, [], 17, "cues.json", {}, {"offset_seconds": 0}, {"offset_seconds": 0, "segments_file": ""}):
+            with self.subTest(chunk=chunk):
+                result, output = self.merge(chunk, raw=True)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("chunk 1", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
                 self.assertIsNone(output)
