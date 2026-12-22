@@ -11,6 +11,14 @@ import stat
 import sys
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as sample:
+        for chunk in iter(lambda: sample.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--inputs',type=Path,nargs='+',required=True)
     p.add_argument('--out',type=Path,required=True);p.add_argument('--seed',type=int,default=42);a=p.parse_args()
@@ -29,8 +37,10 @@ def main():
         a.out.mkdir(parents=True,exist_ok=False);public=a.out/'review';public.mkdir()
         mapping=[]
         for i,src in enumerate(order,1):
-            name=f'candidate-{i:02d}{src.suffix.lower()}';shutil.copyfile(src,public/name)
-            mapping.append({'candidate':name,'source':str(src),'sha256':hashlib.sha256(src.read_bytes()).hexdigest()})
+            name=f'candidate-{i:02d}{src.suffix.lower()}'
+            staged = public / name
+            shutil.copyfile(src, staged)
+            mapping.append({'candidate':name,'source':str(src),'sha256':sha256_file(staged)})
         (a.out/'private-map.json').write_text(json.dumps({'seed':a.seed,'mapping':mapping},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         with (public/'ratings.csv').open('w',newline='',encoding='utf-8') as f:
             writer=csv.writer(f);writer.writerow(['rater','candidate','instruction_1_5','fidelity_1_5','artifacts_1_5','preference_1_5','reject','notes'])
