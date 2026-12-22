@@ -19,7 +19,10 @@ def validate(segments, duration=None, allow_overlap=False):
             or not math.isfinite(start) or not math.isfinite(end) or start<0 or end<=start):raise ValueError(f'invalid time in segment {index}')
         if duration is not None and end>duration+.001:raise ValueError(f'segment {index} exceeds media duration')
         if start<last_start:raise ValueError(f'segment {index} starts before the previous start')
-        if not allow_overlap and start<last_end-.001:raise ValueError(f'overlap at segment {index}; review before publishing')
+        # Compare the timestamps stamp() emits, not a floating-point tolerance
+        # that can let a visible one-millisecond overlap through.
+        if not allow_overlap and round(start*1000)<round(last_end*1000):
+            raise ValueError(f'overlap at segment {index}; review before publishing')
         if not isinstance(text,str) or not text.strip():raise ValueError(f'empty text in segment {index}')
         if '-->' in text or '\x00' in text or any(not ln.strip() for ln in text.strip().splitlines()):raise ValueError('invalid/blank line inside cue text')
         if round(end*1000)<=round(start*1000):raise ValueError('cue becomes zero length at millisecond precision')

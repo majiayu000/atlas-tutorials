@@ -13,7 +13,19 @@ from run_job import prepare, validate_config
 def build_rows(csv_path: Path, model: str, reference_field: str | None, max_jobs: int) -> list[tuple[str, dict]]:
     if not 1 <= max_jobs <= 1000: raise ValueError('max-jobs must be 1..1000')
     with csv_path.open(encoding='utf-8-sig', newline='') as table:
-        rows = list(csv.DictReader(table))
+        reader = csv.DictReader(table, strict=True)
+        try:
+            fields = reader.fieldnames or []
+            if not {'sku', 'prompt'}.issubset(fields) or len(set(fields)) != len(fields):
+                raise ValueError('CSV needs sku and prompt with unique column names')
+            rows = []
+            for row in reader:
+                # DictReader uses a None key for surplus cells and None values for missing ones.
+                if None in row or None in row.values():
+                    raise ValueError(f'CSV row ending at line {reader.line_num} has the wrong column count')
+                rows.append(row)
+        except csv.Error as exc:
+            raise ValueError(f'invalid CSV: {exc}') from exc
     if not rows or len(rows) > max_jobs: raise ValueError('empty table or row count exceeds max-jobs')
     result, seen = [], set()
     for row in rows:
