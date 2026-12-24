@@ -16,6 +16,8 @@ guides={(ROOT/item['path']).resolve(): (item['slug']+'.html', item['title']) for
 # Check the same identities used below before replacing any generated files.
 if len(guides) != len(CAT):
  raise SystemExit('catalog: multiple lessons resolve to the same source')
+if len(ids) != len(files) or len(set(ids.values())) != len(ids):
+ raise SystemExit('catalog: duplicate article source or article id')
 guide_dir=ROOT/'guides'
 # The offline reader must also unpack on case-insensitive filesystems.
 outputs={(guide_dir/'index.html').resolve().as_posix().casefold()}

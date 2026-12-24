@@ -59,3 +59,22 @@ class ReaderCatalogTests(unittest.TestCase):
                 self.assertEqual(index.read_bytes(), b"previous")
                 self.assertFalse((self.root / "guides").exists())
                 self.assertFalse((self.root / "sitemap.xml").exists())
+
+    def test_article_id_collisions_do_not_replace_outputs(self):
+        for first, second in (("lessons/a.b.md", "lessons/a-b.md"),
+                              ("lessons/a/b.md", "lessons/a--b.md"),
+                              ("README.md", "lessons/b.md")):
+            with self.subTest(first=first, second=second):
+                for path in (first, second):
+                    target = self.root / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("# " + path, encoding="utf-8")
+                self.items[0]["path"], self.items[1]["path"] = first, second
+                index = self.root / "index.html"
+                index.write_bytes(b"previous reader")
+                result = self.build()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("catalog", result.stderr)
+                self.assertEqual(index.read_bytes(), b"previous reader")
+                self.assertFalse((self.root / "sitemap.xml").exists())
+                self.assertFalse((self.root / "guides").exists())
