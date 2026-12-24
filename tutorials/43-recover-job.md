@@ -49,9 +49,9 @@ atlas generate wait "$PREDICTION_ID" --output "$OUTPUT" --json
 
 这是“是否已受理未知”，不应写成“生成失败”。先保留原回执、发生时间、账户、所选模型与脱敏后的请求信息。检查有没有成功写到本地的 submit.json、终端输出或其他可靠记录。
 
-使用独立 MCP 且实际暴露 `atlas_list_predictions` 时，可以在同一账户查询历史，再用 `atlas_get_prediction` 核对候选任务。但相同模型和相近时间并不一定足以唯一匹配；证据不够时应继续保留未知状态，或通过平台支持渠道核对。不能猜一个 ID。
+先使用 `atlas generate ops list --json` 检查当前环境与账户的本地回执。官方 [CLI v0.1.56 命令指南](https://github.com/AtlasCloudAI/cli/blob/v0.1.56/README.md#commands) 另列 `atlas generate history`，用于查询当前凭据可见的服务端任务历史，而不是本地回执。先用 `atlas generate history --help` 确认已安装版本支持此命令；支持时可在原环境、原账户中查找候选任务，例如 `atlas generate history --limit 10 --json`（需要时按照实际帮助分页）。此命令的 v0.1.56 帮助明确说明它不提交或下载任务。
 
-本次核对的 CLI 指南没有提供可以在这里直接代替上述历史查询的统一命令，因此本教程不编造 `atlas jobs history` 之类的命令。
+使用独立 MCP 且实际暴露 `atlas_list_predictions` 时，也可以在同一账户查询历史，再用 `atlas_get_prediction` 核对候选任务。只有证据可靠且唯一匹配原请求的 ID，才继续原任务；相同模型和相近时间并不足以唯一匹配。没有找到可信匹配、存在多项候选或无法查询历史时，都应保留“是否已受理未知”，或通过平台支持渠道核对。不能猜一个 ID，也不能把历史查询无结果当作未受理的证明或重新提交的依据。
 
 新的一次生成调用可能被当作新任务计费。本地回执减少了丢失风险，但不能解决请求已到服务端、响应尚未保存时进程崩溃的所有情况。严谨的自动化还需要服务端幂等与请求核对能力。
 
