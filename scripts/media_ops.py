@@ -21,8 +21,13 @@ def local_input(path):
 
 def fit_filter(w,h,mode):
     if not 2<=w<=8192 or not 2<=h<=8192:raise ValueError('dimensions must be 2..8192')
-    if mode=='cover':return f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1'
-    return f'scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=white,setsar=1'
+    # Compute the square-pixel picture size from the display aspect ratio:
+    # coded width/height alone stretches anamorphic sources after setsar=1.
+    choose = 'max' if mode == 'cover' else 'min'
+    scale = (f"scale=w='max(1,round({choose}({w},{h}*dar)))':"
+             f"h='max(1,round({choose}({h},{w}/dar)))',setsar=1")
+    if mode=='cover':return f'{scale},crop={w}:{h}'
+    return f'{scale},pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=white'
 
 
 def normalize(src,dst,w,h,fps):
