@@ -38,7 +38,7 @@
 
 ```bash
 python3 -m unittest discover -s tests -v
-node --test tests/node-client.test.mjs
+node --test tests/*.test.mjs
 ```
 
 机器安装 FFmpeg 后，再执行本地媒体 smoke 测试。输出目录必须尚不存在；再次测试换新目录，不删除任何真实任务记录来重试：
