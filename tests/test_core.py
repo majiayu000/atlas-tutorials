@@ -73,6 +73,23 @@ class JobTests(unittest.TestCase):
         self.assertEqual(a[:3],['generate','image','test-provider/fake-model'])
         self.assertEqual(a[-1],'@'+str((self.run/'params.json').resolve()))
 
+
+class PlanParamTests(unittest.TestCase):
+    def read(self, recorded, current):
+        config = {**CFG, 'params': recorded}
+        plan = {'config': config, 'config_sha256': jobs.digest(config)}
+        with patch.object(jobs, 'load_json', side_effect=[plan, current]):
+            return jobs.read_plan(Path('offline-run'))
+
+    def test_changed_boolean_and_number_are_distinct(self):
+        for old, new in [(True, 1), (1, True), (False, 0), (0, False)]:
+            with self.subTest(old=old, new=new), self.assertRaisesRegex(ValueError, 'params.json differs'):
+                self.read({'options': [{'value': old}]}, {'options': [{'value': new}]})
+
+    def test_reordered_keys_still_match(self):
+        result = self.read({'enabled': True, 'steps': 1}, {'steps': 1, 'enabled': True})
+        self.assertIs(result['config']['params']['enabled'], True)
+
 class ConfigTests(unittest.TestCase):
     def test_reserved(self):
         for key in ['model','Authorization','api_key','token','access_token']:
