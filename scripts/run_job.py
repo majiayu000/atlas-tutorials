@@ -119,7 +119,8 @@ def read_plan(run_dir: Path) -> dict:
     config = validate_config(plan['config'])
     if digest(config) != plan.get('config_sha256'):
         raise ValueError('plan hash mismatch; do not silently change an existing operation')
-    if load_json(run_dir / 'params.json') != config['params']:
+    # Python container equality treats True as 1 and False as 0, unlike JSON.
+    if canonical(load_json(run_dir / 'params.json')) != canonical(config['params']):
         raise ValueError('params.json differs from the recorded plan')
     return plan
 
