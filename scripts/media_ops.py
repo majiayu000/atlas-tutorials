@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from media_audit import probe, summarize
+from media_audit import probe, rate, summarize
 
 
 def ff(args, timeout=300):
@@ -93,7 +93,18 @@ def main():
                     '-c:v','libx264','-threads','1','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',a.output])
         elif a.action=='mix-audio':
             if n not in {2,3}:raise ValueError('needs video, voice, and optionally music')
-            duration=summarize(probe(a.inputs[0]))['duration_seconds']
+            info=probe(a.inputs[0])
+            duration=rate(info.get('format', {}).get('duration'))
+            # An existing audio track can outlast the picture. For one video
+            # stream whose start matches the container, use its known length;
+            # retain the container fallback for ambiguous timelines.
+            videos=[s for s in info.get('streams', []) if s.get('codec_type')=='video']
+            if len(videos)==1 and not videos[0].get('disposition', {}).get('attached_pic'):
+                length=rate(videos[0].get('duration'))
+                start=rate(videos[0].get('start_time'))
+                origin=rate(info.get('format', {}).get('start_time'))
+                if length is not None and length>0 and start is not None and start==origin:
+                    duration=length
             if not duration or duration<=0:raise ValueError('cannot determine video duration')
             argv=[]
             for src in a.inputs:argv+=local_input(src)
