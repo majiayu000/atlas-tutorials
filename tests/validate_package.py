@@ -120,9 +120,15 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path);args=p.parse_args()
     problems=[];counts={'tutorials':0,'markdown_files':0,'local_links':0,'bash_blocks':0,'python_files':0,'json_files':0,'node_files':0,'yaml_files':0}
     catalog = ROOT / 'catalog.json'
+    seen_sources = {}
     for item in read_catalog(catalog, counts, problems):
         f=ROOT/item['path']
         if not f.is_file():problems.append('missing tutorial: '+item['path']);continue
+        source = f.resolve()
+        if source in seen_sources:
+            problems.append(f"catalog.json: ID {item['id']} repeats the tutorial source for ID {seen_sources[source]}: {item['path']}")
+            continue
+        seen_sources[source] = item['id']
         text=f.read_text();counts['tutorials']+=1
         if len(text)<1000:problems.append('tutorial too short for a full article: '+item['path'])
         if '##' not in text or '验收' not in text and '检查' not in text:problems.append('missing practical checks: '+item['path'])
