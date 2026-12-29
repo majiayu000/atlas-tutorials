@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import wave
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -11,21 +12,30 @@ import audio_chunks
 
 
 class ChunkTimingTests(unittest.TestCase):
-    def plan(self, streams, duration='3', origin='0'):
+    def plan(self, streams, duration='3', origin='0', rendered_seconds=None):
         info = {'format': {'duration': duration, 'start_time': origin}, 'streams': streams}
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / 'chunks'
             argv = ['audio_chunks.py', '--input', 'sample.mov', '--out', str(out),
                     '--seconds', '1', '--overlap', '0']
+            call_index = 0
+            def render_pcm(command, **kwargs):
+                nonlocal call_index
+                seconds = (float(command[command.index('-t') + 1]) if rendered_seconds is None
+                           else rendered_seconds[call_index])
+                call_index += 1
+                with wave.open(command[-1], 'wb') as wav:
+                    wav.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+                    wav.writeframes(b'\x00\x00' * round(seconds * 16000))
+
             with patch.object(sys, 'argv', argv), patch.object(audio_chunks, 'probe', return_value=info), \
-                    patch.object(audio_chunks.subprocess, 'run') as render:
+                    patch.object(audio_chunks.subprocess, 'run', side_effect=render_pcm) as render:
                 status = audio_chunks.main()
-            if status:
-                self.assertFalse(out.exists())
+            if status and not out.exists():
                 render.assert_not_called()
                 return status, []
             rows = json.loads((out / 'chunks.json').read_text())
-            self.assertEqual(len(rows), render.call_count)
+            self.assertEqual(len(rows), render.call_count - int(bool(status)))
             for row, call in zip(rows, render.call_args_list):
                 command = call.args[0]
                 self.assertEqual(command[command.index('-map') + 1], '0:a:0')
@@ -46,6 +56,15 @@ class ChunkTimingTests(unittest.TestCase):
 
     def test_no_audio_rejected_before_creating_a_plan(self):
         self.assertEqual(self.plan([{'codec_type': 'video'}]), (2, []))
+
+    def test_empty_wav_is_not_added_to_the_manifest(self):
+        stream = {'codec_type': 'audio', 'duration': 'N/A'}
+        self.assertEqual(self.plan([stream], rendered_seconds=[1, 0, 0]), (2, [(0, 1)]))
+
+    def test_nonempty_codec_padding_is_not_an_empty_wav(self):
+        stream = {'codec_type': 'audio', 'duration': 'N/A'}
+        self.assertEqual(self.plan([stream], duration='2', rendered_seconds=[.993, 1]),
+                         (0, [(0, 1), (1, 2)]))
 
     def test_unknown_stream_duration_uses_container_end(self):
         stream = {'codec_type': 'audio', 'duration': 'N/A'}
