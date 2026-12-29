@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -14,13 +15,24 @@ def sha256(path):
     return h.hexdigest()
 
 
+def delivery_entries(root):
+    """List every entry or raise; rglob silently skips unreadable directories."""
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as children:
+            for child in children:
+                yield Path(child.path)
+                if child.is_dir(follow_symlinks=False):
+                    pending.append(child.path)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
     try:
         root=a.root.resolve(strict=True);output=a.output.resolve()
         if not root.is_dir():raise ValueError('root must be a directory')
         records=[]
-        for f in sorted(root.rglob('*')):
+        for f in sorted(delivery_entries(root)):
             if f.resolve()==output:continue
             if f.is_symlink():raise ValueError('refuse symlinks in delivery directory')
             if f.is_file():records.append({'path':f.relative_to(root).as_posix(),'bytes':f.stat().st_size,'sha256':sha256(f)})
