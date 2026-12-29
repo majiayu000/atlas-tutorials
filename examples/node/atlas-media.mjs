@@ -51,8 +51,9 @@ export async function loadPlan(dir) {
   const p=await read(path.join(dir,'plan.json'));validateConfig(p.config);
   if(hash(p.config)!==p.config_sha256)throw Error('Plan modified; do not change an existing operation');return p;
 }
+const taskOf = envelope => plain(envelope?.data) ? envelope.data : envelope;
 export function resultOf(envelope) {
-  const task=plain(envelope?.data)?envelope.data:envelope;
+  const task=taskOf(envelope);
   const id=typeof task?.id==='string' && task.id.trim()===task.id && task.id.length>0 && !/[\s\u0000-\u001f]/.test(task.id) ? task.id : null;
   const s=typeof task?.status==='string'?task.status.toLowerCase():'';
   const state=SUCCESS.has(s)?'remote_succeeded':FAILED.has(s)?'remote_failed':PENDING.has(s)?'pending':'unknown';
@@ -94,7 +95,9 @@ export async function get(dir,{key,fetchFn=fetch,timeoutMs=30000}={}) {
   catch {record={http_status:null,body:null,error:'GET failed; retain the original task ID'};}
   const parsed=resultOf(record.body);
   let state=parsed.state;
-  if(parsed.prediction_id && parsed.prediction_id!==id)state='unknown';
+  // Omitted IDs can describe the requested resource; an explicit malformed ID cannot confirm it.
+  const task=taskOf(record.body);
+  if(plain(task) && Object.hasOwn(task,'id') && parsed.prediction_id!==id)state='unknown';
   // Authentication failures are not an opportunity to switch accounts.
   if([401,403].includes(record.http_status))state='unknown';
   const obs={...record,prediction_id:id,state};
