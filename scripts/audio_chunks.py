@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import subprocess
 import sys
+import wave
 from media_audit import probe, rate
 
 
@@ -40,10 +41,14 @@ def main():
             subprocess.run(['ffmpeg','-nostdin','-v','error','-n','-protocol_whitelist','file,pipe',
                             '-i',str(a.input.resolve()),'-ss',str(start),'-t',str(end-start),'-map','0:a:0',
                             '-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',str(a.out/name)],check=True,timeout=300)
+            # FFmpeg can exit zero with a header-only WAV past the selected stream.
+            with wave.open(str(a.out/name), 'rb') as rendered:
+                if not rendered.getnframes():
+                    raise ValueError(f'{name} contains no audio frames; check the selected stream duration')
             records.append({'audio_file':name,'offset_seconds':start,'end_seconds':end,'segments_file':f'chunk-{index:04d}.segments.json','transcribed':False})
             (a.out/'chunks.json').write_text(json.dumps(records,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
             if end>=stop:break
             start+=a.seconds-a.overlap;index+=1
         print(f'{len(records)} chunks written; no ASR requests made.');return 0
-    except (OSError,ValueError,subprocess.SubprocessError) as e:print(f'Error: {e}; preserve partial output.',file=sys.stderr);return 2
+    except (OSError,ValueError,EOFError,wave.Error,subprocess.SubprocessError) as e:print(f'Error: {e}; preserve partial output.',file=sys.stderr);return 2
 if __name__=='__main__':raise SystemExit(main())
