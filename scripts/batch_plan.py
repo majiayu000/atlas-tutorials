@@ -25,7 +25,9 @@ def build_rows(csv_path: Path, model: str, reference_field: str | None, max_jobs
                     raise ValueError(f'CSV row ending at line {reader.line_num} has the wrong column count')
                 if len(rows) >= max_jobs:
                     raise ValueError('empty table or row count exceeds max-jobs')
-                rows.append(row)
+                # Preserve full CSV validation and error ordering, but keep
+                # only fields used when building the local plans.
+                rows.append({key: row.get(key, '') for key in ('sku', 'prompt', 'reference_url')})
         except csv.Error as exc:
             raise ValueError(f'invalid CSV: {exc}') from exc
     if not rows: raise ValueError('empty table or row count exceeds max-jobs')

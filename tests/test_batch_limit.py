@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from unittest.mock import patch
 
@@ -30,6 +31,28 @@ class BatchLimitTests(unittest.TestCase):
             with patch.object(batch_plan.csv, "DictReader", return_value=Reader()):
                 with self.assertRaisesRegex(ValueError, "row count exceeds max-jobs"):
                     batch_plan.build_rows(path, "test/model", None, 2)
+
+    def test_unused_columns_do_not_accumulate_in_memory(self):
+        # A realistic extra notes column is parsed but never used in plans.
+        # Generate the local fixture before measuring parsing memory.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "input.csv"
+            with path.open("w", encoding="utf-8") as f:
+                f.write("note,sku,prompt,reference_url\n")
+                for index in range(256):
+                    f.write(f"{'n' * 65536},A{index},prompt {index},\n")
+            tracemalloc.start()
+            try:
+                rows = batch_plan.build_rows(path, "test/model", None, 256)
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            expected = [(f"A{i}", {"kind": "image", "model": "test/model",
+                                  "params": {"prompt": f"prompt {i}"}})
+                        for i in range(256)]
+            self.assertEqual(rows, expected)
+            print("peak CSV planning bytes:", peak)
+            self.assertLess(peak, 4 * 1024 * 1024)
 
     def test_cli_excess_rows_do_not_create_output(self):
         with tempfile.TemporaryDirectory() as tmp:
