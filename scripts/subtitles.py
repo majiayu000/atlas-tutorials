@@ -11,7 +11,7 @@ import sys
 
 def validate(segments, duration=None, allow_overlap=False):
     if not isinstance(segments,list) or not segments:raise ValueError('segments must be a nonempty list')
-    result=[];last_start=-1.;last_end=0.
+    result=[];last_start=-1.;last_end_ms=0
     for index,s in enumerate(segments,1):
         if not isinstance(s,dict):raise ValueError(f'segment {index} is not an object')
         start,end=s.get('start'),s.get('end');text=s.get('text')
@@ -21,12 +21,14 @@ def validate(segments, duration=None, allow_overlap=False):
         if start<last_start:raise ValueError(f'segment {index} starts before the previous start')
         # Compare the timestamps stamp() emits, not a floating-point tolerance
         # that can let a visible one-millisecond overlap through.
-        if not allow_overlap and round(start*1000)<round(last_end*1000):
+        start_ms=round(start*1000)
+        if not allow_overlap and start_ms<last_end_ms:
             raise ValueError(f'overlap at segment {index}; review before publishing')
         if not isinstance(text,str) or not text.strip():raise ValueError(f'empty text in segment {index}')
         if '-->' in text or '\x00' in text or any(not ln.strip() for ln in text.strip().splitlines()):raise ValueError('invalid/blank line inside cue text')
-        if round(end*1000)<=round(start*1000):raise ValueError('cue becomes zero length at millisecond precision')
-        result.append({'start':float(start),'end':float(end),'text':text.strip()});last_start=start;last_end=max(last_end,end)
+        end_ms=round(end*1000)
+        if end_ms<=start_ms:raise ValueError('cue becomes zero length at millisecond precision')
+        result.append({'start':float(start),'end':float(end),'text':text.strip()});last_start=start;last_end_ms=max(last_end_ms,end_ms)
     return result
 
 

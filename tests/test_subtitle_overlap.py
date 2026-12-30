@@ -5,12 +5,37 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "subtitles.py"
 
 
+sys.path.insert(0, str(SCRIPT.parent))
+import subtitles
+
+
 class SubtitleOverlapTests(unittest.TestCase):
+    def test_long_timeline_rounds_each_boundary_once(self):
+        cues = [{"start": i + .0002, "end": i + .7501, "text": "  ordinary cue  "}
+                for i in range(4096)]
+        expected = [{"start": float(c["start"]), "end": float(c["end"]),
+                     "text": "ordinary cue"} for c in cues]
+        with patch.object(subtitles, "round", wraps=round, create=True) as measured:
+            self.assertEqual(subtitles.validate(cues), expected)
+        print(f"timestamp round calls={measured.call_count}")
+        self.assertEqual(measured.call_count, 2 * len(cues))
+
+    def test_nested_overlap_and_zero_length_controls(self):
+        cues = [{"start": 0, "end": 4, "text": "outer"},
+                {"start": 1, "end": 2, "text": "inner"},
+                {"start": 3, "end": 4, "text": "another"}]
+        self.assertEqual(subtitles.validate(cues, allow_overlap=True), cues)
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            subtitles.validate(cues)
+        with self.assertRaisesRegex(ValueError, "zero length"):
+            subtitles.validate([{"start": 0.0001, "end": 0.0002, "text": "tiny"}])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
