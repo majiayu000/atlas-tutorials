@@ -51,6 +51,17 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(len(report["problems"]), 1)
                 self.assertIn("catalog.json", report["problems"][0])
 
+    def test_distinct_ids_must_resolve_to_distinct_sources(self):
+        for duplicate in ("1.md", "./1.md", "nested/../1.md"):
+            with self.subTest(duplicate=duplicate):
+                (self.root / "nested").mkdir(exist_ok=True)
+                self.rows[1]["path"] = duplicate
+                result = self.check(json.dumps(self.rows))
+                self.assertEqual(result["counts"]["tutorials"], 47)
+                self.assertEqual(result["problems"], [
+                    f"catalog.json: ID 2 repeats the tutorial source for ID 1: {duplicate}"
+                ])
+
     def test_unique_integer_ids_in_any_order(self):
         report = self.check(json.dumps(self.rows[::-1]), passed=True)
         self.assertEqual(report["counts"]["tutorials"], 48)
