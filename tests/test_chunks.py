@@ -12,12 +12,13 @@ import audio_chunks
 
 
 class ChunkTimingTests(unittest.TestCase):
-    def plan(self, streams, duration='3', origin='0', rendered_seconds=None):
+    def plan(self, streams, duration='3', origin='0', rendered_seconds=None,
+             seconds='1', overlap='0'):
         info = {'format': {'duration': duration, 'start_time': origin}, 'streams': streams}
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / 'chunks'
             argv = ['audio_chunks.py', '--input', 'sample.mov', '--out', str(out),
-                    '--seconds', '1', '--overlap', '0']
+                    '--seconds', str(seconds), '--overlap', str(overlap)]
             call_index = 0
             def render_pcm(command, **kwargs):
                 nonlocal call_index
@@ -69,3 +70,52 @@ class ChunkTimingTests(unittest.TestCase):
     def test_unknown_stream_duration_uses_container_end(self):
         stream = {'codec_type': 'audio', 'duration': 'N/A'}
         self.assertEqual(self.plan([stream], duration='1.25'), (0, [(0, 1), (1, 1.25)]))
+
+    def test_positive_submillisecond_audio_never_reports_an_empty_success(self):
+        for duration in ('0.000500', '0.001000'):
+            for origin, start in [('0', '0'), ('4', '4.75')]:
+                with self.subTest(duration=duration, origin=origin, start=start):
+                    stream = {'codec_type': 'audio', 'duration': duration,
+                              'start_time': start}
+                    self.assertEqual(self.plan([stream], origin=origin), (2, []))
+
+    def test_ordinary_short_audio_and_invalid_duration_controls(self):
+        stream = {'codec_type': 'audio', 'duration': '0.001063'}
+        self.assertEqual(self.plan([stream]), (0, [(0, .001063)]))
+        for duration in ('0', '-1', 'N/A', 'nan'):
+            with self.subTest(duration=duration):
+                stream = {'codec_type': 'audio', 'duration': duration}
+                self.assertEqual(self.plan([stream], duration='0'), (2, []))
+
+    def test_near_total_overlap_does_not_count_the_first_chunk_as_a_stride(self):
+        overlap = 1 - 2 ** -20
+        stream = {'codec_type': 'audio', 'duration': '1'}
+        self.assertEqual(self.plan([stream], overlap=overlap), (0, [(0, 1)]))
+        duration = 1 + 2 ** -20
+        stream['duration'] = str(duration)
+        self.assertEqual(self.plan([stream], overlap=overlap),
+                         (0, [(0, 1), (2 ** -20, duration)]))
+
+    def test_planner_preserves_the_existing_tail_tolerance(self):
+        stream = {'codec_type': 'audio', 'duration': '1.0005'}
+        self.assertEqual(self.plan([stream]), (0, [(0, 1)]))
+
+    def test_excessive_plan_rejected_before_creating_output(self):
+        stream = {'codec_type': 'audio', 'duration': '10001'}
+        self.assertEqual(self.plan([stream]), (2, []))
+
+    def test_planner_exact_chunk_limit_and_progress(self):
+        bounds = audio_chunks.plan_chunks(0, 10000, 1, 0)
+        self.assertEqual(len(bounds), 10000)
+        self.assertEqual((bounds[0], bounds[-1]), ((0, 1), (9999, 10000)))
+        with self.assertRaisesRegex(ValueError, 'too many chunks'):
+            audio_chunks.plan_chunks(0, 10001, 1, 0)
+        start = float(2 ** 53)
+        with self.assertRaisesRegex(ValueError, 'chunk duration too small'):
+            audio_chunks.plan_chunks(start, start + 4, .5, 0)
+        with self.assertRaisesRegex(ValueError, 'chunk step too small'):
+            audio_chunks.plan_chunks(start, start + 4, 2, 1.5)
+
+    def test_overflowed_stream_end_is_rejected_before_output(self):
+        stream = {'codec_type': 'audio', 'start_time': '1e308', 'duration': '1e308'}
+        self.assertEqual(self.plan([stream]), (2, []))

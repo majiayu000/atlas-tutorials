@@ -9,6 +9,19 @@ import re
 import sys
 
 
+def parse_segments_json(raw, source):
+    # A later field must not silently replace a cue's text or timing.
+    def unique_fields(pairs):
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f'{source}: duplicate JSON field {key!r}')
+            fields[key] = value
+        return fields
+
+    return json.loads(raw, object_pairs_hook=unique_fields)
+
+
 def validate(segments, duration=None, allow_overlap=False):
     if not isinstance(segments,list) or not segments:raise ValueError('segments must be a nonempty list')
     result=[];last_start=-1.;last_end_ms=0
@@ -78,7 +91,7 @@ def merge_chunks(chunks,base):
         ):
             raise ValueError(f'invalid end_seconds for {name}')
         p=(base/name).resolve();p.relative_to(base.resolve())
-        for s in validate(json.loads(p.read_text(encoding='utf-8')),allow_overlap=True):
+        for s in validate(parse_segments_json(p.read_text(encoding='utf-8'), name),allow_overlap=True):
             end = s['end'] + offset
             if limit is not None and round(end * 1000) > round(limit * 1000):
                 raise ValueError(f'cue in {name} exceeds chunk end_seconds')
@@ -96,9 +109,9 @@ def main():
         if a.duration is not None and (not math.isfinite(a.duration) or a.duration<=0):raise ValueError('invalid duration')
         raw=a.input.read_text(encoding='utf-8-sig')
         if a.action=='lint':segments=parse_srt(raw)
-        elif a.action=='merge':segments=merge_chunks(json.loads(raw),a.input.parent)
+        elif a.action=='merge':segments=merge_chunks(parse_segments_json(raw, a.input.name),a.input.parent)
         else:
-            segments=validate(json.loads(raw),allow_overlap=True)
+            segments=validate(parse_segments_json(raw, a.input.name),allow_overlap=True)
             segments=[dict(s,start=s['start']+a.offset,end=s['end']+a.offset) for s in segments]
         segments=validate(segments,a.duration,a.allow_overlap)
         if a.action!='lint':
